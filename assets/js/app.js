@@ -1,0 +1,1063 @@
+/* SL NexCart — storefront app
+   Lightweight by design: no UI framework, no Firebase SDK on the public site.
+   Products are read through the Firestore REST API and cached for instant repeat visits. */
+import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const PLACEHOLDER = "assets/img/placeholder.svg";
+const CACHE_KEY = "slnx_catalog_v2";
+const CUSTOMER_KEY = "slnx_customer_v2";
+const DEMO_ORDERS_KEY = "slnx_demo_orders_v1";
+const PAGE_SIZE = 12;
+
+const DEFAULT_SETTINGS = {
+  shopName: "SL NexCart",
+  announcement: "සතියේ තෝරාගත් භාණ්ඩ · දිවයින පුරා බෙදාහැරීම · WhatsApp ඇණවුම්",
+  heroEyebrow: "THE CURATED RESELL EDIT",
+  heroTitle: "හොඳම තේරීම්.\nඔබටම ළඟට.",
+  heroSubtitle: "ශ්‍රී ලංකාවේ රීසෙල් භාණ්ඩ — අපි තෝරාගෙන, ඔබට ලස්සනට ගෙන්වා දෙනවා. තත්පර කිහිපයකින් WhatsApp හරහා ඇණවුම් කරන්න.",
+  aboutTitle: "හොඳ දේවල්,\nතෝරාගෙන ඔබට.",
+  aboutText: "SL NexCart යනු ශ්‍රී ලංකාවේ රීසෙල් භාණ්ඩ සඳහා තෝරාගත් එකතුවක්. අපි භාණ්ඩය, මිල සහ බෙදාහැරීමේ විස්තර පැහැදිලිව දාන්නෙමු. ඔබ තෝරාගෙන විස්තර පිරවූ පසු, ඇණවුම WhatsApp හරහා තහවුරු කරගන්න.",
+  whatsapp: "",
+  orderTemplate: "🛍️ *New order — {shop}*\n{orderNo}\n\n*Customer*\nName: {name}\nPhone: {phone}\nAlt. number: {phone2}\nAddress: {address}, {district}\nNote: {note}\n\n*Product*\n{product} ({code})\nQty: {qty}\nUnit price: LKR {price}\nDelivery: LKR {delivery}\n*Total: LKR {total}*\n\nPlease confirm my order. Thank you!",
+  slots: []
+};
+
+const DISTRICTS = [
+  ["Colombo", "කොළඹ"], ["Gampaha", "ගම්පහ"], ["Kalutara", "කළුතර"],
+  ["Kandy", "මහනුවර"], ["Matale", "මාතලේ"], ["Nuwara Eliya", "නුවරඑළිය"],
+  ["Galle", "ගාල්ල"], ["Matara", "මාතර"], ["Hambantota", "හම්බන්තොට"],
+  ["Jaffna", "යාපනය"], ["Kilinochchi", "කිලිනොච්චි"], ["Mannar", "මන්නාරම"],
+  ["Vavuniya", "වවුනියාව"], ["Mullaitivu", "මුලතිව්"], ["Batticaloa", "මඩකලපුව"],
+  ["Ampara", "අම්පාර"], ["Trincomalee", "ත්‍රිකුණාමලය"], ["Kurunegala", "කුරුණෑගල"],
+  ["Puttalam", "පුත්තලම"], ["Anuradhapura", "අනුරාධපුරය"], ["Polonnaruwa", "පොළොන්නරුව"],
+  ["Badulla", "බදුල්ල"], ["Monaragala", "මොණරාගල"], ["Ratnapura", "රත්නපුර"],
+  ["Kegalle", "කෑගල්ල"]
+];
+
+const state = {
+  products: [],
+  categories: [],
+  settings: { ...DEFAULT_SETTINGS },
+  mode: "demo",
+  live: false,
+  filter: "all",
+  search: "",
+  sort: "featured",
+  visible: PAGE_SIZE,
+  activeProduct: null,
+  galleryIndex: 0,
+  orderProduct: null,
+  orderQty: 1,
+  lastFocus: null,
+  openStack: [],
+  hasLoadedLive: false,
+  syncError: false
+};
+
+let refreshTimer = 0;
+let lastLiveAt = 0;
+
+/* ————— helpers ————— */
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const number = (value, fallback = 0) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+const money = (value) => "Rs " + new Intl.NumberFormat("en-LK").format(Math.round(number(value)));
+const priceNumber = (value) => new Intl.NumberFormat("en-LK").format(Math.round(number(value)));
+const digits = (value) => String(value ?? "").replace(/\D/g, "");
+const formatWaNumber = (value) => {
+  let d = digits(value);
+  if (d.startsWith("0")) d = "94" + d.slice(1);
+  if (d.length === 9 && d.startsWith("7")) d = "94" + d;
+  return d;
+};
+const displayPhone = (value) => {
+  const d = formatWaNumber(value);
+  if (!d) return "";
+  if (d.startsWith("94") && d.length === 11) return "+94 " + d.slice(2, 4) + " " + d.slice(4, 7) + " " + d.slice(7);
+  return "+" + d;
+};
+const getWa = () => formatWaNumber(state.settings.whatsapp);
+const waUrl = (text = "") => {
+  const n = getWa();
+  if (!n) return "";
+  return "https://wa.me/" + n + (text ? "?text=" + encodeURIComponent(text) : "");
+};
+const safeImage = (url) => {
+  if (!url) return PLACEHOLDER;
+  if (String(url).startsWith("assets/")) return String(url);
+  try {
+    const u = new URL(String(url), window.location.href);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.href;
+  } catch (e) { /* ignore */ }
+  return PLACEHOLDER;
+};
+const debounce = (fn, wait = 160) => {
+  let t = 0;
+  return (...args) => { window.clearTimeout(t); t = window.setTimeout(() => fn(...args), wait); };
+};
+const loadCustomer = () => {
+  try { return JSON.parse(localStorage.getItem(CUSTOMER_KEY) || "{}"); } catch (e) { return {}; }
+};
+const saveCustomer = (customer) => {
+  try { localStorage.setItem(CUSTOMER_KEY, JSON.stringify(customer)); } catch (e) { /* storage disabled */ }
+};
+const readCache = () => {
+  try {
+    const data = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+    if (!data || !Array.isArray(data.products) || !data.products.length) return null;
+    if (Date.now() - number(data.ts) > 1000 * 60 * 60 * 24 * 7) return null;
+    return data;
+  } catch (e) { return null; }
+};
+const writeCache = (data) => {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), products: data.products, categories: data.categories, settings: data.settings })); } catch (e) { /* storage disabled */ }
+};
+const toast = (message) => {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add("is-show");
+  window.clearTimeout(toast._timer);
+  toast._timer = window.setTimeout(() => el.classList.remove("is-show"), 3400);
+};
+const hideLoader = (fast = false) => {
+  const loader = $("#preloader");
+  if (!loader || loader.classList.contains("is-done")) return;
+  if (fast) loader.classList.add("is-fast");
+  loader.classList.add("is-done");
+  window.setTimeout(() => {
+    loader.setAttribute("hidden", "");
+    document.body.classList.remove("is-loading");
+  }, fast ? 280 : 1350);
+};
+const inr = (n) => priceNumber(n);
+
+/* ————— Firestore REST (public read / order create) ————— */
+const projectId = String(firebaseConfig.projectId || "").trim();
+const apiKey = String(firebaseConfig.apiKey || "").trim();
+const fsBase = isFirebaseConfigured
+  ? "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId) + "/databases/(default)/documents"
+  : "";
+
+function fsValue(v) {
+  if (!v || typeof v !== "object") return v;
+  if ("stringValue" in v) return v.stringValue;
+  if ("booleanValue" in v) return Boolean(v.booleanValue);
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("nullValue" in v) return null;
+  if ("mapValue" in v) {
+    const out = {};
+    const fields = v.mapValue.fields || {};
+    Object.keys(fields).forEach((key) => { out[key] = fsValue(fields[key]); });
+    return out;
+  }
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fsValue);
+  return null;
+}
+function fsDoc(doc) {
+  if (!doc || !doc.fields) return null;
+  const out = { id: String(doc.name || "").split("/").pop() };
+  Object.keys(doc.fields).forEach((key) => { out[key] = fsValue(doc.fields[key]); });
+  return out;
+}
+function jsValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === "string") return { stringValue: v };
+  if (typeof v === "boolean") return { booleanValue: v };
+  if (typeof v === "number") return { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(jsValue) } };
+  if (typeof v === "object") {
+    const fields = {};
+    Object.keys(v).forEach((key) => { fields[key] = jsValue(v[key]); });
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v) };
+}
+function jsFields(obj) {
+  const fields = {};
+  Object.keys(obj).forEach((key) => { if (obj[key] !== undefined) fields[key] = jsValue(obj[key]); });
+  return fields;
+}
+
+async function fsFetch(url, options = {}, timeout = 9000) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeout);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal, cache: "no-store" });
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).error?.message || ""; } catch (e) { /* ignore */ }
+      throw new Error(detail || "Firebase request failed (" + res.status + ")");
+    }
+    return await res.json();
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+async function fsCollection(name) {
+  const docs = [];
+  let pageToken = "";
+  do {
+    const url = fsBase + "/" + encodeURIComponent(name) + "?pageSize=300&key=" + encodeURIComponent(apiKey) + (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+    const data = await fsFetch(url);
+    (data.documents || []).forEach((d) => {
+      const row = fsDoc(d);
+      if (row) docs.push(row);
+    });
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return docs;
+}
+async function fsDocument(collection, id) {
+  const url = fsBase + "/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id) + "?key=" + encodeURIComponent(apiKey);
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error("Firebase document request failed (" + res.status + ")");
+    return fsDoc(await res.json());
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+async function fsCreateOrder(order) {
+  const url = fsBase + "/orders?key=" + encodeURIComponent(apiKey);
+  return fsFetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: jsFields(order) })
+  });
+}
+
+function normaliseData(raw) {
+  const products = (Array.isArray(raw.products) ? raw.products : [])
+    .filter((p) => p && p.name && p.active !== false)
+    .map((p, index) => ({
+      id: String(p.id || p.code || "p" + index),
+      name: String(p.name || "").trim(),
+      code: String(p.code || "").trim(),
+      categoryId: String(p.categoryId || p.category || "").trim(),
+      description: String(p.description || "").trim(),
+      details: String(p.details || p.note || "").trim(),
+      images: (Array.isArray(p.images) ? p.images : (Array.isArray(p.photos) ? p.photos : [p.thumbnail || p.img])).filter(Boolean).map(String),
+      price: number(p.price),
+      delivery: number(p.delivery ?? p.deliveryCost ?? 0),
+      stock: p.stock !== false && p.inStock !== false,
+      active: p.active !== false,
+      badge: String(p.badge || "").trim(),
+      sort: number(p.sort, index + 1),
+      createdAt: number(p.createdAt, 0),
+      updatedAt: number(p.updatedAt, 0)
+    }))
+    .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+  const categories = (Array.isArray(raw.categories) ? raw.categories : [])
+    .filter((c) => c && (c.name || c.nameSi) && c.active !== false)
+    .map((c, index) => ({
+      id: String(c.id || c.slug || "cat" + index),
+      name: String(c.name || c.nameSi || "").trim(),
+      nameSi: String(c.nameSi || c.name || "").trim(),
+      sort: number(c.sort, index + 1),
+      active: c.active !== false
+    }))
+    .sort((a, b) => a.sort - b.sort);
+  const settings = { ...DEFAULT_SETTINGS, ...(raw.settings || {}) };
+  settings.slots = Array.isArray(settings.slots) ? settings.slots.filter(Boolean).map(String) : [];
+  return { products, categories, settings };
+}
+
+async function loadLiveCatalog() {
+  const [products, categories, settings] = await Promise.all([
+    fsCollection("products"),
+    fsCollection("categories"),
+    fsDocument("settings", "store").catch(() => null)
+  ]);
+  return normaliseData({ products, categories, settings: settings || {} });
+}
+
+/* ————— UI rendering ————— */
+function categoryFor(id) {
+  return state.categories.find((c) => c.id === id) || null;
+}
+function categoryLabel(product, full = false) {
+  const cat = categoryFor(product.categoryId);
+  if (!cat) return "Collection";
+  return full ? (cat.nameSi || cat.name) + " · " + cat.name : (cat.nameSi || cat.name);
+}
+function slotIndex(product) {
+  const idx = state.settings.slots.indexOf(String(product.id));
+  return idx === -1 ? 999 : idx;
+}
+function sortedProducts(list) {
+  const copy = [...list];
+  if (state.sort === "price-low") return copy.sort((a, b) => a.price - b.price);
+  if (state.sort === "price-high") return copy.sort((a, b) => b.price - a.price);
+  if (state.sort === "newest") return copy.sort((a, b) => (b.createdAt - a.createdAt) || (a.sort - b.sort));
+  return copy.sort((a, b) => (slotIndex(a) - slotIndex(b)) || (a.sort - b.sort) || a.name.localeCompare(b.name));
+}
+function filteredProducts() {
+  const query = state.search.trim().toLowerCase();
+  return sortedProducts(state.products.filter((p) => {
+    if (state.filter !== "all" && p.categoryId !== state.filter) return false;
+    if (!query) return true;
+    const cat = categoryFor(p.categoryId);
+    const haystack = [p.name, p.code, p.description, p.details, cat?.name, cat?.nameSi].filter(Boolean).join(" ").toLowerCase();
+    return haystack.includes(query);
+  }));
+}
+
+function renderSettings() {
+  const s = state.settings;
+  const shop = s.shopName || DEFAULT_SETTINGS.shopName;
+  document.title = shop + " — Curated resell finds, delivered.";
+  const titleEl = $("#hero-title");
+  if (titleEl) {
+    const lines = String(s.heroTitle || DEFAULT_SETTINGS.heroTitle).split(/\n/).filter((l) => l.trim());
+    titleEl.innerHTML = lines.map((line, i) => i === 0 ? esc(line.trim()) : "<em>" + esc(line.trim()) + "</em>").join("<br>");
+  }
+  const eyebrow = $("#hero-eyebrow"); if (eyebrow) eyebrow.textContent = s.heroEyebrow || DEFAULT_SETTINGS.heroEyebrow;
+  const sub = $("#hero-subtitle"); if (sub) sub.textContent = s.heroSubtitle || DEFAULT_SETTINGS.heroSubtitle;
+  const aboutTitle = $("#about-title");
+  if (aboutTitle) {
+    const lines = String(s.aboutTitle || DEFAULT_SETTINGS.aboutTitle).split(/\n/).filter((l) => l.trim());
+    aboutTitle.innerHTML = lines.map((line, i) => i === 0 ? esc(line.trim()) : "<em>" + esc(line.trim()) + "</em>").join("<br>");
+  }
+  const aboutText = $("#about-text"); if (aboutText) aboutText.textContent = s.aboutText || DEFAULT_SETTINGS.aboutText;
+  const footerPhone = $("#footer-phone");
+  const phone = displayPhone(s.whatsapp);
+  if (footerPhone) footerPhone.textContent = phone || "WhatsApp number coming soon";
+
+  const announcement = s.announcement || DEFAULT_SETTINGS.announcement;
+  const track = $(".announce__track");
+  if (track) {
+    const items = String(announcement).split("·").map((x) => x.trim()).filter(Boolean);
+    if (items.length) {
+      const group = '<span class="announce__group">' + items.map((x) => "<span>" + esc(x) + "</span><i></i>").join("") + "</span>";
+      track.innerHTML = group + group;
+    }
+  }
+
+  const n = getWa();
+  const supportHref = waUrl("Hi " + shop + ", I need some help with a product.") || "#order";
+  ["header-wa", "cta-wa", "footer-wa", "mobile-wa"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.href = supportHref;
+    if (n) {
+      el.hidden = false;
+      el.target = "_blank";
+      el.rel = "noopener";
+      el.classList.remove("is-offline");
+      el.removeAttribute("aria-disabled");
+    } else {
+      el.removeAttribute("target");
+      el.removeAttribute("rel");
+      el.classList.add("is-offline");
+      el.setAttribute("aria-disabled", "true");
+      if (id === "header-wa" || id === "cta-wa") el.hidden = true;
+      if (id === "footer-wa") el.hidden = true;
+    }
+  });
+  const float = $("#wa-float");
+  if (float) {
+    if (n) {
+      float.hidden = false;
+      float.href = supportHref;
+    } else {
+      float.hidden = true;
+    }
+  }
+}
+
+function renderHero() {
+  const picks = state.settings.slots.map((id) => state.products.find((p) => String(p.id) === String(id))).filter(Boolean);
+  const fallback = state.products.slice(0, 2);
+  const items = (picks.length ? picks : fallback).slice(0, 2);
+  const cards = [$("#hero-product-1"), $("#hero-product-2")];
+  cards.forEach((card, i) => {
+    if (!card) return;
+    const p = items[i];
+    if (!p) { card.hidden = true; return; }
+    card.hidden = false;
+    const cat = categoryLabel(p);
+    card.innerHTML =
+      '<img src="' + esc(safeImage(p.images[0])) + '" alt="' + esc(p.name) + '" loading="eager" decoding="async" width="300" height="330">' +
+      '<div class="hp-copy"><span class="hp-cat">' + esc(cat) + '</span><span class="hp-name">' + esc(p.name) + '</span><span class="hp-price">' + money(p.price) + '</span></div>';
+    card.dataset.product = p.id;
+  });
+}
+
+function renderCategories() {
+  const grid = $("#category-grid");
+  if (!grid) return;
+  const rows = state.categories.filter((cat) => state.products.some((p) => p.categoryId === cat.id));
+  if (!rows.length) {
+    grid.innerHTML = '<div class="empty" style="grid-column:1/-1;padding:42px 20px"><h3>කාණ්ඩ ඉක්මනින්ම.</h3><p>නව එකතුවක් සූදානම් වෙමින් පවතී.</p></div>';
+    return;
+  }
+  grid.innerHTML = rows.map((cat, i) => {
+    const items = state.products.filter((p) => p.categoryId === cat.id);
+    const cover = items[0]?.images[0];
+    return '<button type="button" class="category-card" data-cat="' + esc(cat.id) + '">' +
+      (cover ? '<img class="category-card__img" src="' + esc(safeImage(cover)) + '" alt="" loading="lazy" decoding="async">' : "") +
+      '<span class="category-card__top"><span>0' + (i + 1) + '</span><span class="category-card__arrow">↗</span></span>' +
+      '<span class="category-card__bottom"><h3>' + esc(cat.nameSi || cat.name) + '</h3><p>' + esc(cat.name) + ' · ' + items.length + ' items</p></span>' +
+      '</button>';
+  }).join("");
+}
+
+function renderChips() {
+  const holder = $("#filter-chips");
+  if (!holder) return;
+  const rows = state.categories.filter((cat) => state.products.some((p) => p.categoryId === cat.id));
+  holder.innerHTML = '<button type="button" class="chip' + (state.filter === "all" ? " is-active" : "") + '" data-filter="all">සියල්ල <span>' + state.products.length + '</span></button>' +
+    rows.map((cat) => '<button type="button" class="chip' + (state.filter === cat.id ? " is-active" : "") + '" data-filter="' + esc(cat.id) + '">' + esc(cat.nameSi || cat.name) + '</button>').join("");
+}
+
+function productCard(p) {
+  const badge = p.badge || (slotIndex(p) < 6 ? "EDITOR'S PICK" : "");
+  const badgeClass = p.badge && /new|editor|best|trend|limited|party|gift|travel|kid/i.test(p.badge) ? " product-card__tag--gold" : "";
+  const out = !p.stock;
+  return '<article class="product-card' + (out ? " sold-out" : "") + '" data-product="' + esc(p.id) + '" tabindex="0" role="button" aria-label="View ' + esc(p.name) + '">' +
+    '<div class="product-card__media">' +
+      '<img src="' + esc(safeImage(p.images[0])) + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async" width="400" height="465">' +
+      (out ? '<span class="product-card__tag product-card__tag--out">SOLD OUT</span>' : badge ? '<span class="product-card__tag' + badgeClass + '">' + esc(badge) + '</span>' : "") +
+      '<span class="product-card__quick" aria-hidden="true">↗</span>' +
+    '</div>' +
+    '<div class="product-card__body">' +
+      '<p class="product-card__cat">' + esc(categoryLabel(p)) + '</p>' +
+      '<h3 class="product-card__title">' + esc(p.name) + '</h3>' +
+      '<div class="product-card__bottom"><span class="product-card__price">' + money(p.price) + '<small>' + (p.delivery > 0 ? "Delivery " + money(p.delivery) : "Free delivery") + '</small></span><span class="product-card__code">' + esc(p.code || "") + '</span></div>' +
+    '</div>' +
+  '</article>';
+}
+
+function renderProducts() {
+  const grid = $("#product-grid");
+  const empty = $("#empty-state");
+  const count = $("#product-count");
+  const load = $("#load-more");
+  if (!grid) return;
+  const rows = filteredProducts();
+  if (count) count.textContent = rows.length + " භාණ්ඩ";
+  if (!rows.length) {
+    grid.innerHTML = "";
+    if (empty) empty.hidden = false;
+    if (load) load.hidden = true;
+    return;
+  }
+  if (empty) empty.hidden = true;
+  const shown = rows.slice(0, state.visible);
+  grid.innerHTML = shown.map(productCard).join("");
+  if (load) load.hidden = rows.length <= state.visible;
+}
+
+function renderAll() {
+  renderSettings();
+  renderHero();
+  renderCategories();
+  renderChips();
+  renderProducts();
+}
+
+function renderSkeletons() {
+  const grid = $("#product-grid");
+  if (!grid) return;
+  grid.innerHTML = Array.from({ length: 8 }).map(() => '<article class="product-card"><div class="product-card__media skeleton" style="border-radius:18px"></div><div class="product-card__body"><div class="skeleton" style="height:9px;width:40%;border-radius:4px"></div><div class="skeleton" style="height:14px;width:85%;margin-top:8px;border-radius:4px"></div><div class="skeleton" style="height:12px;width:55%;margin-top:8px;border-radius:4px"></div></div></article>').join("");
+}
+
+function renderLoadError(message) {
+  const grid = $("#product-grid");
+  const empty = $("#empty-state");
+  if (!grid) return;
+  grid.innerHTML = "";
+  if (empty) {
+    empty.hidden = false;
+    empty.innerHTML = '<span class="empty__mark">!</span><h3>එකතුව පූරණය කළ නොහැක.</h3><p>' + esc(message || "අන්තර්ජාල සම්බන්ධතාවය පරීක්ෂා කර නැවත උත්සාහ කරන්න.") + '</p><button class="btn btn--outline" id="retry-live" type="button">නැවත උත්සාහ කරන්න</button>';
+    const retry = $("#retry-live");
+    if (retry) retry.onclick = () => refreshLive(true);
+  }
+}
+
+let demoChipTimer = 0;
+function showDemoChip(show) {
+  const chip = $("#demo-chip");
+  if (!chip) return;
+  chip.hidden = !show;
+  chip.classList.remove("is-hidden");
+  window.clearTimeout(demoChipTimer);
+  if (show) demoChipTimer = window.setTimeout(() => chip.classList.add("is-hidden"), 7000);
+}
+
+/* ————— modal helpers ————— */
+function syncBodyLock() {
+  document.body.classList.toggle("is-locked", state.openStack.length > 0);
+}
+function openModal(id, trigger) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  state.lastFocus = trigger || document.activeElement;
+  if (!state.openStack.includes(id)) state.openStack.push(id);
+  el.hidden = false;
+  syncBodyLock();
+  const focusable = el.querySelector("button, a, input, select, textarea");
+  if (focusable) window.setTimeout(() => focusable.focus({ preventScroll: true }), 30);
+}
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.hidden = true;
+  state.openStack = state.openStack.filter((x) => x !== id);
+  syncBodyLock();
+  if (state.lastFocus && typeof state.lastFocus.focus === "function") state.lastFocus.focus({ preventScroll: true });
+}
+
+function openProduct(id, trigger) {
+  const p = state.products.find((x) => String(x.id) === String(id));
+  if (!p) return;
+  state.activeProduct = p;
+  state.galleryIndex = 0;
+  renderProductModal();
+  openModal("product-modal", trigger);
+  try { history.replaceState(null, "", "#product=" + encodeURIComponent(p.id)); } catch (e) { /* ignore */ }
+}
+function renderProductModal() {
+  const p = state.activeProduct;
+  if (!p) return;
+  const cat = categoryLabel(p, false);
+  const $title = $("#pm-title"), $code = $("#pm-code"), $cat = $("#pm-category"), $price = $("#pm-price"), $desc = $("#pm-desc"), $details = $("#pm-details"), $delivery = $("#pm-delivery"), $stock = $("#pm-stock");
+  if ($title) $title.textContent = p.name;
+  if ($code) $code.textContent = p.code || "—";
+  if ($cat) $cat.textContent = cat;
+  if ($price) $price.innerHTML = money(p.price) + ' <small>LKR</small>';
+  if ($desc) $desc.textContent = p.description || "A carefully selected find from the SL NexCart edit.";
+  if ($details) $details.textContent = p.details || "Stock, sizes and delivery timeline will be confirmed on WhatsApp.";
+  if ($delivery) $delivery.textContent = p.delivery > 0 ? money(p.delivery) : "Free";
+  if ($stock) { $stock.textContent = p.stock ? "In stock" : "Sold out"; $stock.style.color = p.stock ? "" : "var(--red)"; }
+  const btn = $("#pm-order");
+  if (btn) {
+    btn.disabled = !p.stock;
+    btn.style.opacity = p.stock ? "" : ".55";
+    btn.style.cursor = p.stock ? "" : "not-allowed";
+    btn.innerHTML = p.stock ? 'ඇණවුම් කරන්න <span class="btn__arrow">↗</span>' : "Sold out";
+  }
+  const ask = $("#pm-wa");
+  if (ask) {
+    const n = getWa();
+    if (n) {
+      ask.hidden = false;
+      ask.href = waUrl("Hi " + (state.settings.shopName || "SL NexCart") + ", I'm interested in " + p.name + (p.code ? " (" + p.code + ")" : "") + ". Is it available?");
+    } else {
+      ask.hidden = true;
+    }
+  }
+  renderGallery();
+}
+function renderGallery() {
+  const p = state.activeProduct;
+  if (!p) return;
+  const images = p.images.length ? p.images : [PLACEHOLDER];
+  state.galleryIndex = Math.max(0, Math.min(state.galleryIndex, images.length - 1));
+  const main = $("#pm-main-image");
+  if (main) {
+    main.src = safeImage(images[state.galleryIndex]);
+    main.alt = p.name + " — image " + (state.galleryIndex + 1);
+  }
+  const count = $("#pm-count"); if (count) count.textContent = (state.galleryIndex + 1) + " / " + images.length;
+  const prev = $("#pm-prev"), next = $("#pm-next");
+  if (prev) prev.hidden = images.length < 2;
+  if (next) next.hidden = images.length < 2;
+  const thumbs = $("#pm-thumbs");
+  if (thumbs) {
+    thumbs.innerHTML = images.map((img, i) => '<button type="button" class="' + (i === state.galleryIndex ? "is-active" : "") + '" data-thumb="' + i + '" aria-label="Product image ' + (i + 1) + '"><img src="' + esc(safeImage(img)) + '" alt="" loading="lazy"></button>').join("");
+    thumbs.hidden = images.length < 2;
+  }
+}
+function changeGallery(step) {
+  const p = state.activeProduct;
+  if (!p || p.images.length < 2) return;
+  const len = p.images.length;
+  state.galleryIndex = (state.galleryIndex + step + len) % len;
+  renderGallery();
+}
+
+/* ————— order ————— */
+function populateDistricts() {
+  const select = $('#order-form select[name="district"]');
+  if (!select || select.options.length) return;
+  select.innerHTML = '<option value="" disabled>Select district</option>' + DISTRICTS.map(([en, si]) => '<option value="' + esc(en) + '">' + esc(si) + " / " + esc(en) + '</option>').join("");
+}
+function openOrder(product) {
+  if (!product) return;
+  if (!product.stock) { toast("මෙම භාණ්ඩය දැනට අවසන්."); return; }
+  state.orderProduct = product;
+  state.orderQty = 1;
+  state.syncError = false;
+  const modal = $("#order-modal");
+  const formWrap = $("#order-form-wrap"), success = $("#order-success");
+  if (formWrap) formWrap.hidden = false;
+  if (success) success.hidden = true;
+  const thumb = $("#om-thumb");
+  if (thumb) { thumb.src = safeImage(product.images[0]); thumb.alt = product.name; }
+  const omTitle = $("#om-product"); if (omTitle) omTitle.textContent = product.name;
+  const omCode = $("#om-code"); if (omCode) omCode.textContent = product.code || "";
+  const mThumb = $("#om-mobile-thumb"); if (mThumb) { mThumb.src = safeImage(product.images[0]); mThumb.alt = product.name; }
+  const mName = $("#om-mobile-name"); if (mName) mName.textContent = product.name;
+  const mMeta = $("#om-mobile-meta"); if (mMeta) mMeta.textContent = money(product.price) + " · Delivery " + (product.delivery > 0 ? money(product.delivery) : "free");
+  const mTotal = $("#om-mobile-total"); if (mTotal) mTotal.textContent = money(product.price + product.delivery);
+  const qty = $("#order-qty"); if (qty) qty.value = "1";
+  const form = $("#order-form");
+  if (form) {
+    const saved = loadCustomer();
+    form.elements.name.value = saved.name || "";
+    form.elements.phone.value = saved.phone || "";
+    form.elements.phone2.value = saved.phone2 || "";
+    form.elements.address.value = saved.address || "";
+    form.elements.note.value = saved.note || "";
+    if (saved.district) form.elements.district.value = saved.district;
+    const err = $("#order-error"); if (err) err.hidden = true;
+    const submit = $("#order-submit"); if (submit) submit.disabled = false;
+    const label = $("#order-submit-label"); if (label) label.textContent = "Order Now · WhatsApp";
+    updateOrderTotals();
+  }
+  openModal("order-modal", document.activeElement);
+}
+function updateOrderTotals() {
+  if (!state.orderProduct) return;
+  const p = state.orderProduct;
+  const qty = Math.max(1, Math.min(10, number(state.orderQty, 1)));
+  const subtotal = p.price * qty;
+  const total = subtotal + p.delivery;
+  const subEl = $("#om-subtotal"), delEl = $("#om-delivery"), totEl = $("#om-total");
+  if (subEl) subEl.textContent = money(subtotal);
+  if (delEl) delEl.textContent = p.delivery > 0 ? money(p.delivery) : "Free";
+  if (totEl) totEl.textContent = money(total);
+  const mTotal = $("#om-mobile-total"); if (mTotal) mTotal.textContent = money(total);
+}
+function validateOrder(values) {
+  if (!values.name || values.name.trim().length < 2) return "ඔබේ නම ඇතුළත් කරන්න.";
+  const d = digits(values.phone);
+  if (!(d.length === 10 && d.startsWith("0")) && !(d.length === 11 && d.startsWith("94"))) return "වලංගු WhatsApp අංකයක් ඇතුළත් කරන්න (උදා: 07XXXXXXXX).";
+  if (!values.phone2) return "දෙවන අංකය ඇතුළත් කරන්න.";
+  const d2 = digits(values.phone2);
+  if (!(d2.length === 10 && d2.startsWith("0")) && !(d2.length === 11 && d2.startsWith("94"))) return "දෙවන අංකය වලංගු නොවේ (උදා: 07XXXXXXXX).";
+  if (!values.address || values.address.trim().length < 8) return "බෙදාහැරීම සඳහා සම්පූර්ණ ලිපිනය ඇතුළත් කරන්න.";
+  if (!values.district) return "දිස්ත්‍රික්කය තෝරන්න.";
+  return "";
+}
+function makeOrderNo() {
+  const d = new Date();
+  const ymd = String(d.getFullYear()).slice(-2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return "NXC-" + ymd + "-" + rand;
+}
+function fillTemplate(order) {
+  const template = state.settings.orderTemplate || DEFAULT_SETTINGS.orderTemplate;
+  const item = order.items[0];
+  const values = {
+    shop: state.settings.shopName || "SL NexCart",
+    orderNo: order.orderNo,
+    name: order.customerName,
+    phone: order.customerPhone,
+    phone2: order.customerPhone2 || "",
+    address: order.address,
+    district: order.district,
+    note: order.customerNote || "—",
+    product: item.name,
+    code: item.code || "—",
+    qty: String(item.quantity),
+    price: priceNumber(order.subtotal / item.quantity),
+    delivery: priceNumber(order.delivery),
+    total: priceNumber(order.total)
+  };
+  let text = String(template);
+  // If the customer gave no second number, drop any line that only references it.
+  if (!values.phone2) text = text.replace(/^.*\{phone2\}.*(\r?\n|$)/gm, "");
+  return text.replace(/\{(\w+)\}/g, (match, key) => values[key] !== undefined ? values[key] : match);
+}
+function saveDemoOrder(order) {
+  try {
+    const rows = JSON.parse(localStorage.getItem(DEMO_ORDERS_KEY) || "[]");
+    rows.push(order);
+    localStorage.setItem(DEMO_ORDERS_KEY, JSON.stringify(rows.slice(-50)));
+  } catch (e) { /* ignore */ }
+}
+
+async function submitOrder(event) {
+  event.preventDefault();
+  if (!state.orderProduct) return;
+  const form = $("#order-form");
+  const errorEl = $("#order-error");
+  const submit = $("#order-submit");
+  const label = $("#order-submit-label");
+  const values = {
+    name: form.elements.name.value.trim(),
+    phone: form.elements.phone.value.trim(),
+    phone2: form.elements.phone2.value.trim(),
+    address: form.elements.address.value.trim(),
+    district: form.elements.district.value,
+    note: form.elements.note.value.trim(),
+    qty: Math.max(1, Math.min(10, number(form.elements.qty.value, 1)))
+  };
+  const error = validateOrder(values);
+  if (error) {
+    if (errorEl) { errorEl.textContent = error; errorEl.hidden = false; }
+    const firstBad = !values.name ? "name" : !values.phone ? "phone" : !values.phone2 ? "phone2" : !values.address ? "address" : "district";
+    form.elements[firstBad]?.focus();
+    return;
+  }
+  if (errorEl) errorEl.hidden = true;
+  saveCustomer({ name: values.name, phone: values.phone, phone2: values.phone2, address: values.address, district: values.district, note: values.note });
+  const p = state.orderProduct;
+  const qty = values.qty;
+  const orderNo = makeOrderNo();
+  const order = {
+    orderNo,
+    status: "new",
+    customerName: values.name,
+    customerPhone: values.phone,
+    customerPhone2: values.phone2,
+    address: values.address,
+    district: values.district,
+    customerNote: values.note,
+    subtotal: p.price * qty,
+    delivery: p.delivery,
+    total: p.price * qty + p.delivery,
+    items: [{
+      productId: p.id,
+      name: p.name,
+      code: p.code || "",
+      image: p.images[0] || "",
+      quantity: qty,
+      price: p.price,
+      delivery: p.delivery
+    }],
+    createdAt: Date.now(),
+    source: "website",
+    pageUrl: location.href
+  };
+  const waText = fillTemplate(order);
+  const waHref = waUrl(waText);
+  const waWindow = waHref ? window.open("", "_blank") : null;
+  if (submit) submit.disabled = true;
+  if (label) label.textContent = "Saving order…";
+
+  let syncNote = "";
+  try {
+    if (state.mode === "live") {
+      await fsCreateOrder(order);
+    } else {
+      saveDemoOrder(order);
+    }
+  } catch (err) {
+    console.warn("Order sync failed:", err);
+    state.syncError = true;
+    saveDemoOrder({ ...order, sync: "failed" });
+    syncNote = "ඇණවුම WhatsApp හරහා යවන්න. Live sync තාවකාලිකව නොහැකි විය.";
+  }
+
+  if (waWindow && waHref) {
+    try { waWindow.location.href = waHref; } catch (e) { /* ignore */ }
+  } else if (waHref) {
+    window.open(waHref, "_blank", "noopener");
+  }
+
+  const formWrap = $("#order-form-wrap"), success = $("#order-success");
+  if (formWrap) formWrap.hidden = true;
+  if (success) success.hidden = false;
+  const no = $("#success-order-no"); if (no) no.textContent = orderNo;
+  const successText = success ? success.querySelector("p:not(.eyebrow)") : null;
+  if (successText) {
+    successText.innerHTML = waHref
+      ? "ඔබේ ඇණවුම් අංකය <b>" + esc(orderNo) + "</b>. දැන් WhatsApp හි ඇණවුම යවන්න — අපි තහවුරු කිරීමට පිළිතුරු දෙන්නෙමු."
+      : "ඔබේ ඇණවුම් අංකය <b>" + esc(orderNo) + "</b>. ඇණවුම සුරැකිණි. WhatsApp අංකය තවම සකසා නැති නිසා අපට message එකක් යැවිය නොහැක. කරුණාකර පසුව නැවත උත්සාහ කරන්න.";
+    if (waHref && syncNote) successText.textContent = "ඔබේ ඇණවුම් අංකය " + orderNo + ". " + syncNote;
+  }
+  const successWa = $("#success-wa");
+  if (successWa) {
+    if (waHref) {
+      successWa.hidden = false;
+      successWa.href = waHref;
+    } else {
+      successWa.hidden = true;
+    }
+  }
+  if (syncNote) toast(syncNote);
+  if (label) label.textContent = "Order Now · WhatsApp";
+  if (submit) submit.disabled = false;
+}
+
+/* ————— live data ————— */
+async function refreshLive(initial = false) {
+  if (!isFirebaseConfigured || state.mode === "demo") return;
+  try {
+    const data = await loadLiveCatalog();
+    state.products = data.products;
+    state.categories = data.categories;
+    state.settings = data.settings;
+    state.live = true;
+    state.hasLoadedLive = true;
+    state.syncError = false;
+    lastLiveAt = Date.now();
+    writeCache(data);
+    showDemoChip(false);
+    renderAll();
+    if (initial && !data.products.length) {
+      const empty = $("#empty-state");
+      if (empty) {
+        empty.hidden = false;
+        empty.innerHTML = '<span class="empty__mark">✦</span><h3>එකතුව ඉක්මනින්ම.</h3><p>නව භාණ්ඩ එකතු වෙමින් පවතී. ටික වේලාවකින් නැවත බලන්න.</p>';
+      }
+    }
+  } catch (err) {
+    console.warn("Live catalogue unavailable:", err);
+    state.syncError = true;
+    if (initial && !state.products.length) {
+      renderLoadError("Firebase connection එක පරීක්ෂා කරන්න. Network හෝ Firestore rules විස්තර බලන්න.");
+    } else if (!initial && state.products.length) {
+      toast("Live sync නැවත උත්සාහ කරමින්… cached දත්ත පෙන්වයි.");
+    }
+  } finally {
+    if (!state.products.length) {
+      const count = $("#product-count"); if (count) count.textContent = "";
+    }
+  }
+}
+
+function scheduleRefresh() {
+  if (!isFirebaseConfigured) return;
+  window.clearInterval(refreshTimer);
+  refreshTimer = window.setInterval(() => {
+    if (document.visibilityState === "visible") refreshLive(false);
+  }, 120000);
+}
+
+/* ————— event wiring ————— */
+function bindUI() {
+  $("#year") && ($("#year").textContent = new Date().getFullYear());
+  populateDistricts();
+
+  const menuBtn = $("#menu-btn");
+  const mobileNav = $("#mobile-nav");
+  if (menuBtn && mobileNav) {
+    menuBtn.addEventListener("click", () => {
+      const isOpen = menuBtn.getAttribute("aria-expanded") === "true";
+      menuBtn.setAttribute("aria-expanded", String(!isOpen));
+      mobileNav.hidden = isOpen;
+      mobileNav.classList.toggle("open", !isOpen);
+    });
+    $$("a", mobileNav).forEach((a) => a.addEventListener("click", () => {
+      menuBtn.setAttribute("aria-expanded", "false");
+      mobileNav.hidden = true;
+      mobileNav.classList.remove("open");
+    }));
+  }
+
+  $("#search-jump")?.addEventListener("click", () => {
+    const search = $("#search");
+    document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (search) window.setTimeout(() => search.focus({ preventScroll: true }), 500);
+  });
+
+  $(".hero__visual")?.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-product]");
+    if (card) openProduct(card.dataset.product, card);
+  });
+  $(".hero__visual")?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest("[data-product]");
+    if (card) { e.preventDefault(); openProduct(card.dataset.product, card); }
+  });
+
+  $("#category-grid")?.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-cat]");
+    if (!card) return;
+    state.filter = card.dataset.cat;
+    state.visible = PAGE_SIZE;
+    renderChips();
+    renderProducts();
+    document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  $("#filter-chips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-filter]");
+    if (!chip) return;
+    state.filter = chip.dataset.filter;
+    state.visible = PAGE_SIZE;
+    renderChips();
+    renderProducts();
+  });
+
+  $("#search")?.addEventListener("input", debounce((e) => {
+    state.search = e.target.value;
+    state.visible = PAGE_SIZE;
+    renderProducts();
+  }, 130));
+
+  $("#sort")?.addEventListener("change", (e) => {
+    state.sort = e.target.value;
+    state.visible = PAGE_SIZE;
+    renderProducts();
+  });
+
+  $("#reset-filters")?.addEventListener("click", () => {
+    state.filter = "all"; state.search = ""; state.sort = "featured"; state.visible = PAGE_SIZE;
+    const search = $("#search"); if (search) search.value = "";
+    const sort = $("#sort"); if (sort) sort.value = "featured";
+    renderChips(); renderProducts();
+  });
+
+  $("#load-more")?.addEventListener("click", () => {
+    state.visible += PAGE_SIZE;
+    renderProducts();
+  });
+
+  $("#product-grid")?.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-product]");
+    if (card) openProduct(card.dataset.product, card);
+  });
+  $("#product-grid")?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest("[data-product]");
+    if (card) { e.preventDefault(); openProduct(card.dataset.product, card); }
+  });
+
+  $$("[data-close]").forEach((btn) => btn.addEventListener("click", () => {
+    const id = btn.dataset.close === "product" ? "product-modal" : "order-modal";
+    closeModal(id);
+    if (id === "product-modal") {
+      state.activeProduct = null;
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ }
+    }
+  }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.openStack.length) {
+      const id = state.openStack[state.openStack.length - 1];
+      closeModal(id);
+      if (id === "product-modal") {
+        state.activeProduct = null;
+        try { history.replaceState(null, "", location.pathname + location.search); } catch (err) { /* ignore */ }
+      }
+    }
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !$("#product-modal")?.hidden) {
+      changeGallery(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  });
+
+  $("#pm-prev")?.addEventListener("click", () => changeGallery(-1));
+  $("#pm-next")?.addEventListener("click", () => changeGallery(1));
+  $("#pm-thumbs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-thumb]");
+    if (!btn) return;
+    state.galleryIndex = number(btn.dataset.thumb);
+    renderGallery();
+  });
+  $("#pm-order")?.addEventListener("click", () => {
+    if (!state.activeProduct) return;
+    const p = state.activeProduct;
+    closeModal("product-modal");
+    state.activeProduct = null;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ }
+    openOrder(p);
+  });
+
+  $("#order-qty")?.addEventListener("input", (e) => {
+    state.orderQty = Math.max(1, Math.min(10, number(e.target.value, 1)));
+    e.target.value = state.orderQty;
+    updateOrderTotals();
+  });
+  $$("[data-qty]").forEach((btn) => btn.addEventListener("click", () => {
+    state.orderQty = Math.max(1, Math.min(10, state.orderQty + number(btn.dataset.qty)));
+    const qty = $("#order-qty"); if (qty) qty.value = state.orderQty;
+    updateOrderTotals();
+  }));
+  $("#order-form")?.addEventListener("submit", submitOrder);
+  $("#success-close")?.addEventListener("click", () => closeModal("order-modal"));
+  $("#success-wa")?.addEventListener("click", () => {
+    window.setTimeout(() => closeModal("order-modal"), 400);
+  });
+
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (img && img.tagName === "IMG" && !img.dataset.fallback) {
+      img.dataset.fallback = "1";
+      img.src = PLACEHOLDER;
+    }
+  }, true);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && isFirebaseConfigured && state.mode === "live" && Date.now() - lastLiveAt > 120000) {
+      refreshLive(false);
+    }
+  });
+  window.addEventListener("online", () => { if (isFirebaseConfigured) refreshLive(false); });
+}
+
+function openFromHash() {
+  const match = String(location.hash || "").match(/^#product=(.+)$/);
+  if (!match) return;
+  const id = decodeURIComponent(match[1]);
+  const p = state.products.find((x) => String(x.id) === String(id));
+  if (p) window.setTimeout(() => openProduct(p.id), 200);
+}
+
+/* ————— boot ————— */
+async function boot() {
+  bindUI();
+  const started = performance.now();
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let seenBefore = false;
+  try {
+    const seenAt = Number(localStorage.getItem("slnx_loader_seen_v1") || 0);
+    seenBefore = Date.now() - seenAt < 1000 * 60 * 60 * 12;
+    localStorage.setItem("slnx_loader_seen_v1", String(Date.now()));
+  } catch (e) { /* storage disabled */ }
+  const quickLoader = reduceMotion || seenBefore;
+  const loaderMin = quickLoader ? 220 : 1700;
+  const hideWhenReady = () => {
+    const elapsed = performance.now() - started;
+    window.setTimeout(() => hideLoader(quickLoader), Math.max(0, loaderMin - elapsed));
+  };
+  const forceDemo = new URLSearchParams(location.search).get("demo") === "1";
+  const useLive = isFirebaseConfigured && !forceDemo;
+  state.mode = useLive ? "live" : "demo";
+
+  if (!useLive) {
+    const demo = window.SLNEX_DEMO;
+    if (demo) {
+      const data = normaliseData(demo);
+      state.products = data.products;
+      state.categories = data.categories;
+      state.settings = data.settings;
+      showDemoChip(true);
+      renderAll();
+    } else {
+      renderLoadError("Demo catalogue missing.");
+    }
+    hideWhenReady();
+    return;
+  }
+
+  const cached = readCache();
+  if (cached) {
+    const data = normaliseData(cached);
+    state.products = data.products;
+    state.categories = data.categories;
+    state.settings = data.settings;
+    renderAll();
+  } else {
+    renderSkeletons();
+  }
+  hideWhenReady();
+  await refreshLive(true);
+  openFromHash();
+  scheduleRefresh();
+}
+
+boot();

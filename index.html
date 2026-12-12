@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07080a">
+  <meta name="color-scheme" content="dark">
+  <title>SL NexCart — Curated resell finds, delivered.</title>
+  <meta name="description" content="SL NexCart — Sri Lanka's curated resell edit. Pick a find, fill in your details and confirm your order on WhatsApp.">
+  <meta property="og:title" content="SL NexCart — Curated resell finds, delivered.">
+  <meta property="og:description" content="A hand-picked edit of resell fashion, beauty, home and tech finds. Islandwide delivery, easy WhatsApp orders.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/img/brand-icon.png">
+  <link rel="apple-touch-icon" href="assets/img/brand-icon.png">
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/noto-sinhala.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/img/hero-wardrobe.jpg" as="image">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body class="is-loading">
+  <div id="preloader" class="preloader" role="status" aria-label="Loading SL NexCart">
+    <div class="preloader__stage">
+      <div class="preloader__logo"><img src="assets/img/loader-mark.png" alt="" width="200" height="200"></div>
+    </div>
+    <div class="preloader__name">SLNEXCART<span>.</span></div>
+    <div class="preloader__bar"><i></i></div>
+  </div>
+
+  <div id="demo-chip" class="demo-chip" hidden title="This preview is using bundled sample products. Connect Firebase to go live.">
+    <span></span> Preview data
+  </div>
+
+  <div class="announce" id="announcement">
+    <div class="announce__track">
+      <span>සතියේ තෝරාගත් භාණ්ඩ</span><i></i>
+      <span>දිවයින පුරා බෙදාහැරීම</span><i></i>
+      <span>WhatsApp ඇණවුම්</span><i></i>
+      <span>Curated resell finds</span><i></i>
+    </div>
+  </div>
+
+  <header class="header" id="header">
+    <div class="shell header__row">
+      <a class="brand" href="#top" aria-label="SL NexCart home">
+        <span class="brand__tile"><img src="assets/img/loader-mark.png" alt="" width="36" height="36"></span>
+        <span class="brand__type">SLNEXCART<span>.</span></span>
+      </a>
+
+      <nav class="nav" aria-label="Main navigation">
+        <a class="nav__link is-active" href="#top">මුල් පිටුව</a>
+        <a class="nav__link" href="#shop">භාණ්ඩ</a>
+        <a class="nav__link" href="#categories">කාණ්ඩ</a>
+        <a class="nav__link" href="#about">අප ගැන</a>
+      </nav>
+
+      <div class="header__actions">
+        <button class="round-btn" id="search-jump" type="button" aria-label="Search products">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.2 4.2"/></svg>
+        </button>
+        <a class="wa-link" id="header-wa" href="#order" target="_blank" rel="noopener">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.1 3C9.4 3 4 8.4 4 15c0 2.1.6 4.2 1.6 6L4 29l8.2-1.6c1.2.5 2.5.7 3.9.7 6.6 0 12-5.4 12-12S22.7 3 16.1 3Zm0 22c-1.2 0-2.4-.2-3.5-.6l-.5-.2-4.9.9 1-4.7-.3-.5A10 10 0 0 1 6.2 15c0-5.5 4.5-10 9.9-10 5.5 0 10 4.5 10 10s-4.5 10-10 10Zm5.5-7.5c-.3-.1-1.8-.9-2.1-1-.3-.1-.5-.1-.7.2-.2.3-.8 1-.9 1.2-.2.2-.4.2-.7.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.7.1-.1.3-.4.5-.5.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.4Z"/></svg>
+          <span>WhatsApp</span>
+        </a>
+        <button class="round-btn menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+    <div class="mobile-nav" id="mobile-nav" hidden>
+      <a href="#top">මුල් පිටුව</a>
+      <a href="#shop">භාණ්ඩ</a>
+      <a href="#categories">කාණ්ඩ</a>
+      <a href="#about">අප ගැන</a>
+      <a href="#order" id="mobile-wa">WhatsApp එකෙන් කතා කරන්න</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="shell hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow"><span class="eyebrow__dot"></span><span id="hero-eyebrow">THE CURATED RESELL EDIT</span></p>
+          <h1 id="hero-title">හොඳම තේරීම්.<br><em>ඔබටම ළඟට.</em></h1>
+          <p class="hero__sub" id="hero-subtitle">ශ්‍රී ලංකාවේ රීසෙල් භාණ්ඩ — අපි තෝරාගෙන, ඔබට ලස්සනට ගෙන්වා දෙනවා. තත්පර කිහිපයකින් WhatsApp හරහා ඇණවුම් කරන්න.</p>
+          <div class="hero__actions">
+            <a class="btn btn--dark" href="#shop">එකතුව බලන්න <span class="btn__arrow">↗</span></a>
+            <a class="btn btn--text" href="#about">අපි කවුද? <span>→</span></a>
+          </div>
+          <div class="hero__meta">
+            <div><strong>Islandwide</strong><span>බෙදාහැරීම</span></div>
+            <div><strong>Handpicked</strong><span>තෝරාගත් භාණ්ඩ</span></div>
+            <div><strong>WhatsApp</strong><span>පහසු ඇණවුම්</span></div>
+          </div>
+        </div>
+
+        <div class="hero__visual" aria-label="Featured products">
+          <div class="hero__arch">
+            <img src="assets/img/hero-wardrobe.jpg" alt="A considered wardrobe of curated pieces" width="1200" height="900" fetchpriority="high">
+            <div class="hero__arch-tint"></div>
+            <span class="hero__stamp">SL<br>EDIT</span>
+            <span class="hero__caption">THE WEEKLY EDIT <b>— 01</b></span>
+          </div>
+          <div class="hero__product hero__product--one" id="hero-product-1" aria-hidden="true"></div>
+          <div class="hero__product hero__product--two" id="hero-product-2" aria-hidden="true"></div>
+          <span class="hero__scribble" aria-hidden="true">curated<br><i>for you</i></span>
+        </div>
+      </div>
+      <div class="shell trust">
+        <div><span class="trust__icon">✦</span><p><b>Handpicked</b><span>අපිම තෝරන භාණ්ඩ</span></p></div>
+        <div><span class="trust__icon">→</span><p><b>Islandwide delivery</b><span>දිවයින පුරා බෙදාහැරීම</span></p></div>
+        <div><span class="trust__icon">◎</span><p><b>Easy WhatsApp orders</b><span>පහසු WhatsApp ඇණවුම්</span></p></div>
+        <div><span class="trust__icon">◇</span><p><b>Clear prices</b><span>සැඟවුණු ගාස්තු නැත</span></p></div>
+      </div>
+    </section>
+
+    <section class="section section--categories" id="categories">
+      <div class="shell">
+        <div class="section__head">
+          <div>
+            <p class="eyebrow"><span class="eyebrow__dot"></span>SHOP BY MOOD</p>
+            <h2>කාණ්ඩය <em>තෝරන්න</em></h2>
+          </div>
+          <p class="section__intro">ඔබේ අවශ්‍යතාවයට ගැලපෙන එකතුවක්. හැම භාණ්ඩයක්ම අපි විසින්ම තෝරා, පැහැදිලි මිලකට ඔබට ගෙන්වා දෙනවා.</p>
+        </div>
+        <div class="category-grid" id="category-grid" aria-live="polite">
+          <div class="category-card skeleton"></div><div class="category-card skeleton"></div><div class="category-card skeleton"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--shop" id="shop">
+      <div class="shell">
+        <div class="section__head section__head--shop">
+          <div>
+            <p class="eyebrow"><span class="eyebrow__dot"></span>THE LATEST EDIT</p>
+            <h2>අලුත්ම <em>එකතුව</em></h2>
+          </div>
+          <div class="shop-tools">
+            <label class="searchbox" for="search">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.2 4.2"/></svg>
+              <input id="search" type="search" placeholder="භාණ්ඩ සොයන්න..." autocomplete="off" enterkeyhint="search">
+            </label>
+            <label class="sortbox" for="sort">
+              <span>Sort</span>
+              <select id="sort">
+                <option value="featured">Featured</option>
+                <option value="newest">Newest</option>
+                <option value="price-low">Price · low to high</option>
+                <option value="price-high">Price · high to low</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="chips" id="filter-chips" role="group" aria-label="Filter by category"></div>
+          <span class="product-count" id="product-count"></span>
+        </div>
+
+        <div class="product-grid" id="product-grid" aria-live="polite"></div>
+        <div class="empty" id="empty-state" hidden>
+          <span class="empty__mark">✦</span>
+          <h3>මෙතන දැනට නිශ්ශබ්දයි.</h3>
+          <p>ඔබේ සෙවුමට හෝ කාණ්ඩයට ගැලපෙන භාණ්ඩ හමු නොවීය. වෙනත් එකක් උත්සාහ කරන්න.</p>
+          <button class="btn btn--outline" id="reset-filters" type="button">සියලු භාණ්ඩ බලන්න</button>
+        </div>
+        <div class="load-wrap"><button class="load-more" id="load-more" type="button" hidden>තව බලන්න <span>↓</span></button></div>
+      </div>
+    </section>
+
+    <section class="section story" id="about">
+      <div class="shell story__grid">
+        <div class="story__frame">
+          <img src="assets/img/story-wardrobe.jpg" alt="Warm neutral clothing rack" width="800" height="600" loading="lazy" decoding="async">
+          <span class="story__label">SLNEXCART<br><small>EST. 2026</small></span>
+          <span class="story__circle">Good<br>finds<br>only</span>
+        </div>
+        <div class="story__copy">
+          <p class="eyebrow"><span class="eyebrow__dot"></span>WHY SL NEXCART</p>
+          <h2 id="about-title">හොඳ දේවල්,<br><em>තෝරාගෙන ඔබට.</em></h2>
+          <p id="about-text">SL NexCart යනු ශ්‍රී ලංකාවේ රීසෙල් භාණ්ඩ සඳහා තෝරාගත් එකතුවක්. අපි භාණ්ඩය, මිල සහ බෙදාහැරීමේ විස්තර පැහැදිලිව දාන්නෙමු. ඔබ තෝරාගෙන විස්තර පිරවූ පසු, ඇණවුම WhatsApp හරහා තහවුරු කරගන්න.</p>
+          <div class="story__points">
+            <div><span>01</span><p><b>පැහැදිලි මිල</b><small>භාණ්ඩයේ මිල සහ බෙදාහැරීමේ ගාස්තුව කලින්ම දකින්න.</small></p></div>
+            <div><span>02</span><p><b>තෝරාගත් එකතුව</b><small>හැම භාණ්ඩයක්ම අපිම පරීක්ෂා කර තෝරා ගන්නවා.</small></p></div>
+            <div><span>03</span><p><b>මිනිස් සේවය</b><small>ප්‍රශ්නයක් ඇත්නම් WhatsApp එකෙන් අපි ළඟම ඉන්නවා.</small></p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section how" id="order">
+      <div class="shell">
+        <div class="section__head section__head--center">
+          <p class="eyebrow"><span class="eyebrow__dot"></span>ORDER IN THREE STEPS</p>
+          <h2>හරිම <em>සරලයි.</em></h2>
+          <p class="section__intro">කැමති භාණ්ඩයක් තෝරන්න. විස්තර පුරවන්න. ඇණවුම WhatsApp එකෙන් තහවුරු කරන්න.</p>
+        </div>
+        <div class="how__grid">
+          <article class="how__card"><span class="how__num">01</span><span class="how__line"></span><h3>භාණ්ඩය තෝරන්න</h3><p>එකතුව බලන්න. ඔබට කැමති භාණ්ඩයේ විස්තර සහ මිල පරීක්ෂා කරන්න.</p></article>
+          <article class="how__card"><span class="how__num">02</span><span class="how__line"></span><h3>විස්තර පුරවන්න</h3><p>නම, WhatsApp අංකය සහ ලිපිනය දෙන්න. ඔබේ විස්තර ඊළඟ ඇණවුමට සුරැකේ.</p></article>
+          <article class="how__card"><span class="how__num">03</span><span class="how__line"></span><h3>WhatsApp එකෙන් තහවුරු කරන්න</h3><p>Order Now එබූ විට ඇණවුමේ විස්තර WhatsApp message එකක් ලෙස විවෘත වේ.</p></article>
+        </div>
+        <div class="cta-band">
+          <div><span class="cta-band__eyebrow">FOUND SOMETHING?</span><h3>ඔබේ ඊළඟ favourite එක<br><em>මෙතන ඉන්නවා.</em></h3></div>
+          <div class="cta-band__actions">
+            <a class="btn btn--cream" href="#shop">එකතුව බලන්න <span class="btn__arrow">↗</span></a>
+            <a class="btn btn--outline-light" id="cta-wa" href="#order" target="_blank" rel="noopener">WhatsApp කරන්න</a>
+          </div>
+          <span class="cta-band__mark">N</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell">
+      <div class="footer__top">
+        <div class="footer__brand">
+          <a class="brand brand--footer" href="#top" aria-label="SL NexCart home">
+            <span class="brand__tile"><img src="assets/img/loader-mark.png" alt="" width="36" height="36"></span>
+            <span class="brand__type">SLNEXCART<span>.</span></span>
+          </a>
+          <p>Curated resell finds for Sri Lanka.<br>Handpicked, clearly priced, delivered.</p>
+        </div>
+        <div class="footer__col"><b>Explore</b><a href="#shop">භාණ්ඩ</a><a href="#categories">කාණ්ඩ</a><a href="#about">අප ගැන</a></div>
+        <div class="footer__col"><b>Help</b><a href="#order">ඇණවුම් කරන ආකාරය</a><a id="footer-wa" href="#order" target="_blank" rel="noopener">WhatsApp support</a></div>
+        <div class="footer__col footer__contact"><b>Say hello</b><span id="footer-phone" class="footer__phone">WhatsApp number coming soon</span><span>Colombo · Sri Lanka</span></div>
+      </div>
+      <div class="footer__bottom"><span>© <span id="year"></span> SL NexCart. All rights reserved.</span><span>Made for the island <i>✦</i></span></div>
+    </div>
+  </footer>
+
+  <a class="wa-float" id="wa-float" href="#order" target="_blank" rel="noopener" aria-label="Chat on WhatsApp" hidden>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.1 3C9.4 3 4 8.4 4 15c0 2.1.6 4.2 1.6 6L4 29l8.2-1.6c1.2.5 2.5.7 3.9.7 6.6 0 12-5.4 12-12S22.7 3 16.1 3Zm0 22c-1.2 0-2.4-.2-3.5-.6l-.5-.2-4.9.9 1-4.7-.3-.5A10 10 0 0 1 6.2 15c0-5.5 4.5-10 9.9-10 5.5 0 10 4.5 10 10s-4.5 10-10 10Zm5.5-7.5c-.3-.1-1.8-.9-2.1-1-.3-.1-.5-.1-.7.2-.2.3-.8 1-.9 1.2-.2.2-.4.2-.7.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.7.1-.1.3-.4.5-.5.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.4Z"/></svg>
+    <span>Let's talk</span>
+  </a>
+
+  <!-- Product detail -->
+  <div class="modal" id="product-modal" hidden>
+    <div class="modal__backdrop" data-close="product"></div>
+    <div class="modal__dialog product-dialog" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+      <button class="modal__close" type="button" data-close="product" aria-label="Close product detail">✕</button>
+      <div class="product-dialog__media">
+        <div class="gallery">
+          <div class="gallery__main"><img id="pm-main-image" src="assets/img/placeholder.svg" alt=""></div>
+          <div class="gallery__nav">
+            <button type="button" id="pm-prev" aria-label="Previous image">←</button>
+            <span id="pm-count">1 / 1</span>
+            <button type="button" id="pm-next" aria-label="Next image">→</button>
+          </div>
+          <div class="gallery__thumbs" id="pm-thumbs"></div>
+        </div>
+      </div>
+      <div class="product-dialog__info">
+        <span class="product-dialog__cat" id="pm-category">Collection</span>
+        <h2 id="pm-title">Product name</h2>
+        <div class="product-dialog__meta"><span id="pm-code">NX000</span><span class="dot"></span><span id="pm-stock">In stock</span></div>
+        <div class="product-dialog__price" id="pm-price">Rs 0 <small>LKR</small></div>
+        <p class="product-dialog__desc" id="pm-desc"></p>
+        <div class="product-note">
+          <span>GOOD TO KNOW</span>
+          <p id="pm-details"></p>
+        </div>
+        <div class="delivery-row"><span>Islandwide delivery</span><b id="pm-delivery">Rs 425</b></div>
+        <div class="product-dialog__actions">
+          <button class="btn btn--dark" id="pm-order" type="button">ඇණවුම් කරන්න <span class="btn__arrow">↗</span></button>
+          <a class="btn btn--outline" id="pm-wa" href="#order" target="_blank" rel="noopener">Ask on WhatsApp</a>
+        </div>
+        <p class="product-dialog__fine">Order confirmation, stock and delivery timeline will be confirmed on WhatsApp.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order form -->
+  <div class="modal modal--order" id="order-modal" hidden>
+    <div class="modal__backdrop" data-close="order"></div>
+    <div class="modal__dialog order-dialog" role="dialog" aria-modal="true" aria-labelledby="om-title">
+      <button class="modal__close" type="button" data-close="order" aria-label="Close order form">✕</button>
+      <div class="order-dialog__aside" id="order-aside">
+        <span class="order-aside__label">YOUR EDIT</span>
+        <div class="order-aside__product">
+          <img id="om-thumb" src="assets/img/placeholder.svg" alt="">
+          <div><h3 id="om-product">Product</h3><span id="om-code">NX000</span></div>
+        </div>
+        <div class="order-aside__lines">
+          <div><span>Item total</span><b id="om-subtotal">Rs 0</b></div>
+          <div><span>Delivery</span><b id="om-delivery">Rs 425</b></div>
+          <div class="order-aside__total"><span>Total</span><b id="om-total">Rs 0</b></div>
+        </div>
+        <div class="order-aside__note"><span>✦</span><p>ඇණවුම WhatsApp හරහා තහවුරු කරනු ලැබේ. ගෙවීම් සහ බෙදාහැරීමේ විස්තර එහිදී ලබා දේ.</p></div>
+      </div>
+      <div class="order-dialog__main">
+        <div class="order-mobile-summary" id="om-mobile-summary">
+          <img id="om-mobile-thumb" src="assets/img/placeholder.svg" alt="">
+          <div><b id="om-mobile-name">Product</b><span id="om-mobile-meta">Rs 0 · Delivery Rs 0</span></div>
+          <strong id="om-mobile-total">Rs 0</strong>
+        </div>
+        <div id="order-form-wrap">
+          <span class="eyebrow"><span class="eyebrow__dot"></span>ORDER NOW</span>
+          <h2 id="om-title">ඇණවුම සම්පූර්ණ කරන්න</h2>
+          <p class="order-dialog__intro">ඔබේ විස්තර දෙන්න. Order Now එබූ විට ඇණවුම WhatsApp හරහා අප වෙත එවීමට විවෘත වේ.</p>
+          <form id="order-form" class="order-form" novalidate>
+            <label><span>ඔබේ නම</span><input name="name" type="text" autocomplete="name" placeholder="Full name" required maxlength="80"></label>
+            <div class="form-row">
+              <label><span>WhatsApp / Phone <em>*</em></span><input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="07X XXX XXXX" required maxlength="20"></label>
+              <label><span>2nd number <em>*</em></span><input name="phone2" type="tel" inputmode="tel" placeholder="Another number we can reach you" required maxlength="20"></label>
+            </div>
+            <label>ලිපිනය<textarea name="address" rows="2" autocomplete="street-address" placeholder="House, street, city" required maxlength="300"></textarea></label>
+            <div class="form-row">
+              <label>දිස්ත්‍රික්කය<select name="district" required></select></label>
+              <label>ප්‍රමාණය (Qty)<div class="qty"><button type="button" data-qty="-1" aria-label="Decrease quantity">−</button><input name="qty" id="order-qty" type="number" value="1" min="1" max="10" inputmode="numeric" aria-label="Quantity"><button type="button" data-qty="1" aria-label="Increase quantity">+</button></div></label>
+            </div>
+            <label>අමතර සටහන / size, colour <span class="label-hint">optional</span><textarea name="note" rows="2" placeholder="Size, colour or anything we should know" maxlength="300"></textarea></label>
+            <p class="form-error" id="order-error" role="alert" hidden></p>
+            <button class="order-submit" id="order-submit" type="submit"><span class="wa-dot"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.1 3C9.4 3 4 8.4 4 15c0 2.1.6 4.2 1.6 6L4 29l8.2-1.6c1.2.5 2.5.7 3.9.7 6.6 0 12-5.4 12-12S22.7 3 16.1 3Zm0 22c-1.2 0-2.4-.2-3.5-.6l-.5-.2-4.9.9 1-4.7-.3-.5A10 10 0 0 1 6.2 15c0-5.5 4.5-10 9.9-10 5.5 0 10 4.5 10 10s-4.5 10-10 10Zm5.5-7.5c-.3-.1-1.8-.9-2.1-1-.3-.1-.5-.1-.7.2-.2.3-.8 1-.9 1.2-.2.2-.4.2-.7.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.7.1-.1.3-.4.5-.5.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.4Z"/></svg></span><span id="order-submit-label">Order Now · WhatsApp</span><span>↗</span></button>
+            <p class="order-form__fine">ඔබේ විස්තර ඊළඟ ඇණවුමට මෙම උපාංගයේ සුරැකේ. අපි ඔබේ අංකය වෙළඳාම් ප්‍රචාරණයට භාවිත නොකරමු.</p>
+          </form>
+        </div>
+        <div id="order-success" class="order-success" hidden>
+          <span class="success-mark">✓</span>
+          <p class="eyebrow"><span class="eyebrow__dot"></span>ORDER SAVED</p>
+          <h2>ඇණවුම සුරැකිණි.</h2>
+          <p>ඔබේ ඇණවුම් අංකය <b id="success-order-no"></b>. දැන් WhatsApp හි ඇණවුම යවන්න — අපි තහවුරු කිරීමට පිළිතුරු දෙන්නෙමු.</p>
+          <a class="btn btn--dark" id="success-wa" href="#order" target="_blank" rel="noopener">WhatsApp විවෘත කරන්න <span class="btn__arrow">↗</span></a>
+          <button class="btn btn--text" id="success-close" type="button">වෙනත් භාණ්ඩ බලන්න →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript><div class="noscript">මෙම වෙබ් අඩවිය නැරඹීමට JavaScript සක්‍රීය කරන්න.</div></noscript>
+  <script src="assets/js/demo-data.js"></script>
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
